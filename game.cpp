@@ -6,6 +6,7 @@
 #include <iostream>  // for cout / cin
 #include <string>    // for string
 #include <cmath>     // for cos, sin, sqrt, etc.
+#include <cstdlib>   // for rand
 
 using namespace std;
 
@@ -65,6 +66,53 @@ void setupBuildings() {
     }
 }
 
+const int MAX_PASSENGERS = 5;
+int passengerCol[MAX_PASSENGERS];
+int passengerRow[MAX_PASSENGERS];
+int passengerCount = 0;
+
+// true if a passenger is standing on this cell
+bool hasPassengerAt(int col, int row) {
+    for (int i = 0; i < passengerCount; i++) {
+        if (passengerCol[i] == col && passengerRow[i] == row) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Places 3 to 5 passengers on random empty road cells
+void spawnPassengers() {
+    int total = 3 + rand() % 3;
+    while (passengerCount < total) {
+        int col = rand() % BOARD_CELLS;
+        int row = rand() % BOARD_CELLS;
+        bool taxiCell = col == carX / CELL_SIZE && row == carY / CELL_SIZE;
+
+        if (!building[row][col] && !taxiCell && !hasPassengerAt(col, row)) {
+            passengerCol[passengerCount] = col;
+            passengerRow[passengerCount] = row;
+            passengerCount++;
+        }
+    }
+}
+
+// Draws each passenger as a small person: head, body and legs
+void drawPassengers() {
+    for (int i = 0; i < passengerCount; i++) {
+        // bottom-left corner of the passenger's cell
+        int x = passengerCol[i] * CELL_SIZE;
+        int y = passengerRow[i] * CELL_SIZE;
+
+        DrawCircle(x + 20, y + 30, 6, colors[BLACK]);        // head
+        DrawTriangle(x + 9, y + 10,                          // body
+                     x + 31, y + 10,
+                     x + 20, y + 26, colors[RED]);
+        DrawLine(x + 16, y + 10, x + 16, y + 3, 3, colors[BLACK]);  // left leg
+        DrawLine(x + 24, y + 10, x + 24, y + 3, 3, colors[BLACK]);  // right leg
+    }
+}
+
 // Draws roads in white and buildings in black
 void drawBoard() {
     for (int row = 0; row < BOARD_CELLS; row++) {
@@ -89,6 +137,7 @@ void GameDisplay() {
     glClear(GL_COLOR_BUFFER_BIT);
 
     drawBoard();
+    drawPassengers();
     DrawString(830, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
     drawCar();
 
@@ -114,7 +163,7 @@ void NonPrintableKeys(int key, int x, int y) {
     }
 
     bool onBoard = col >= 0 && col < BOARD_CELLS && row >= 0 && row < BOARD_CELLS;
-    if (onBoard && !building[row][col]) {
+    if (onBoard && !building[row][col] && !hasPassengerAt(col, row)) {
         carX = col * CELL_SIZE;
         carY = row * CELL_SIZE;
     }
@@ -162,6 +211,7 @@ int main(int argc, char* argv[]) {
 
     InitRandomizer();
     setupBuildings();
+    spawnPassengers();
 
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
