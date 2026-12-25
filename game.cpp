@@ -113,6 +113,81 @@ void drawPassengers() {
     }
 }
 
+const int OBSTACLES = 6;
+const int CARS = 4;
+int obstacleCol[OBSTACLES], obstacleRow[OBSTACLES];
+int otherCol[CARS], otherRow[CARS], otherDir[CARS];
+int obstacleCount = 0;
+int otherCount = 0;
+int timerTicks = 0;
+
+// true if the cell is a road with nothing standing on it
+bool isFree(int col, int row) {
+    if (col < 0 || col >= BOARD_CELLS || row < 0 || row >= BOARD_CELLS) return false;
+    if (building[row][col] || hasPassengerAt(col, row)) return false;
+    if (col == carX / CELL_SIZE && row == carY / CELL_SIZE) return false;
+
+    for (int i = 0; i < obstacleCount; i++) {
+        if (obstacleCol[i] == col && obstacleRow[i] == row) return false;
+    }
+    for (int i = 0; i < otherCount; i++) {
+        if (otherCol[i] == col && otherRow[i] == row) return false;
+    }
+    return true;
+}
+
+// Places obstacles and other cars on random free cells
+void spawnObstaclesAndCars() {
+    while (obstacleCount < OBSTACLES) {
+        int col = rand() % BOARD_CELLS;
+        int row = rand() % BOARD_CELLS;
+        if (isFree(col, row)) {
+            obstacleCol[obstacleCount] = col;
+            obstacleRow[obstacleCount] = row;
+            obstacleCount++;
+        }
+    }
+    while (otherCount < CARS) {
+        int col = rand() % BOARD_CELLS;
+        int row = rand() % BOARD_CELLS;
+        if (isFree(col, row)) {
+            otherCol[otherCount] = col;
+            otherRow[otherCount] = row;
+            otherDir[otherCount] = 1;   // 1 = right, -1 = left
+            otherCount++;
+        }
+    }
+}
+
+// Each car moves one cell; it turns back if the way is blocked
+void moveOtherCars() {
+    for (int i = 0; i < CARS; i++) {
+        int nextCol = otherCol[i] + otherDir[i];
+        if (isFree(nextCol, otherRow[i])) {
+            otherCol[i] = nextCol;
+        } else {
+            otherDir[i] = -otherDir[i];
+        }
+    }
+}
+
+// Obstacles are trees, other cars are blue with two wheels
+void drawObstaclesAndCars() {
+    for (int i = 0; i < obstacleCount; i++) {
+        int x = obstacleCol[i] * CELL_SIZE;
+        int y = obstacleRow[i] * CELL_SIZE;
+        DrawLine(x + 20, y + 4, x + 20, y + 18, 6, colors[BLACK]);
+        DrawCircle(x + 20, y + 24, 12, colors[DARK_OLIVE_GREEN]);
+    }
+    for (int i = 0; i < otherCount; i++) {
+        int x = otherCol[i] * CELL_SIZE;
+        int y = otherRow[i] * CELL_SIZE;
+        DrawRoundRect(x + 3, y + 10, 34, 20, colors[BLUE], 6);
+        DrawCircle(x + 11, y + 10, 5, colors[BLACK]);
+        DrawCircle(x + 29, y + 10, 5, colors[BLACK]);
+    }
+}
+
 // Draws roads in white and buildings in black
 void drawBoard() {
     for (int row = 0; row < BOARD_CELLS; row++) {
@@ -138,6 +213,7 @@ void GameDisplay() {
 
     drawBoard();
     drawPassengers();
+    drawObstaclesAndCars();
     DrawString(830, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
     drawCar();
 
@@ -163,7 +239,7 @@ void NonPrintableKeys(int key, int x, int y) {
     }
 
     bool onBoard = col >= 0 && col < BOARD_CELLS && row >= 0 && row < BOARD_CELLS;
-    if (onBoard && !building[row][col] && !hasPassengerAt(col, row)) {
+    if (onBoard && isFree(col, row)) {
         carX = col * CELL_SIZE;
         carY = row * CELL_SIZE;
     }
@@ -183,6 +259,10 @@ void PrintableKeys(unsigned char key, int x, int y) {
 
 // Runs every 100 ms
 void Timer(int unused) {
+    timerTicks++;
+    if (timerTicks % 5 == 0) {   // move cars twice per second
+        moveOtherCars();
+    }
     glutTimerFunc(100, Timer, 0);
     glutPostRedisplay();
 }
@@ -212,6 +292,7 @@ int main(int argc, char* argv[]) {
     InitRandomizer();
     setupBuildings();
     spawnPassengers();
+    spawnObstaclesAndCars();
 
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
