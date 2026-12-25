@@ -188,6 +188,55 @@ void drawObstaclesAndCars() {
     }
 }
 
+const int DROP_POINTS = 10;       // change according to instructions
+const int OBSTACLE_PENALTY = 2;
+const int CAR_PENALTY = 3;
+bool carrying = false;            // is a passenger in the taxi?
+int destCol = -1, destRow = -1;   // drop-off cell
+
+// Picks a random free cell that is not the drop-off cell
+void randomFreeCell(int &col, int &row) {
+    do {
+        col = rand() % BOARD_CELLS;
+        row = rand() % BOARD_CELLS;
+    } while (!isFree(col, row) || (col == destCol && row == destRow));
+}
+
+// Space: pick up a neighbouring passenger, or drop at the green square
+void pickOrDrop() {
+    int taxiCol = carX / CELL_SIZE;
+    int taxiRow = carY / CELL_SIZE;
+
+    if (carrying) {
+        if (taxiCol == destCol && taxiRow == destRow) {
+            carrying = false;
+            score += DROP_POINTS;
+            destCol = destRow = -1;
+        }
+        return;
+    }
+    for (int i = 0; i < passengerCount; i++) {
+        if (abs(passengerCol[i] - taxiCol) + abs(passengerRow[i] - taxiRow) == 1) {
+            // remove this passenger by moving the last one into its place
+            passengerCount--;
+            passengerCol[i] = passengerCol[passengerCount];
+            passengerRow[i] = passengerRow[passengerCount];
+            carrying = true;
+            randomFreeCell(destCol, destRow);
+
+            // there must always be at least 3 passengers
+            if (passengerCount < 3) {
+                int col, row;
+                randomFreeCell(col, row);
+                passengerCol[passengerCount] = col;
+                passengerRow[passengerCount] = row;
+                passengerCount++;
+            }
+            return;
+        }
+    }
+}
+
 // Draws roads in white and buildings in black
 void drawBoard() {
     for (int row = 0; row < BOARD_CELLS; row++) {
@@ -212,6 +261,9 @@ void GameDisplay() {
     glClear(GL_COLOR_BUFFER_BIT);
 
     drawBoard();
+    if (carrying) {
+        DrawSquare(destCol * CELL_SIZE + 3, destRow * CELL_SIZE + 3, 34, colors[LIME_GREEN]);
+    }
     drawPassengers();
     drawObstaclesAndCars();
     DrawString(830, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
@@ -239,6 +291,14 @@ void NonPrintableKeys(int key, int x, int y) {
     }
 
     bool onBoard = col >= 0 && col < BOARD_CELLS && row >= 0 && row < BOARD_CELLS;
+    // bumping into a tree or a car costs points
+    for (int i = 0; i < obstacleCount; i++) {
+        if (obstacleCol[i] == col && obstacleRow[i] == row) score -= OBSTACLE_PENALTY;
+    }
+    for (int i = 0; i < otherCount; i++) {
+        if (otherCol[i] == col && otherRow[i] == row) score -= CAR_PENALTY;
+    }
+
     if (onBoard && isFree(col, row)) {
         carX = col * CELL_SIZE;
         carY = row * CELL_SIZE;
@@ -251,8 +311,8 @@ void PrintableKeys(unsigned char key, int x, int y) {
     if (key == 27) {
         exit(0);
     }
-    if (key == 'b' || key == 'B') {
-        cout << "Bomb placed at (" << carX << ", " << carY << ")" << endl;
+    if (key == ' ') {
+        pickOrDrop();
     }
     glutPostRedisplay();
 }
