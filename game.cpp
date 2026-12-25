@@ -250,15 +250,63 @@ void drawBoard() {
     }
 }
 
-// Draws the taxi as a yellow square inside its cell
+// Which screen is showing right now
+const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3;
+int screen = MENU;
+bool yellowTaxi = true;
+string playerName = "";
+
+// A rounded button with text on it
+void drawButton(int y, string label, int color) {
+    DrawRoundRect(360, y, 300, 50, colors[color], 15);
+    DrawString(400, y + 18, label, colors[BLACK]);
+}
+
+// A small taxi picture: body, roof and two wheels
+void drawTaxiPicture(int x, int y, int color) {
+    DrawRoundRect(x, y, 120, 40, colors[color], 12);
+    DrawRoundRect(x + 25, y + 30, 70, 35, colors[color], 12);
+    DrawCircle(x + 28, y, 14, colors[MISTY_ROSE]);
+    DrawCircle(x + 92, y, 14, colors[MISTY_ROSE]);
+}
+
+// Draws the screens shown before the game
+void drawMenuScreens() {
+    DrawString(440, 720, "RUSH HOUR", colors[YELLOW]);
+
+    if (screen == MENU) {
+        drawTaxiPicture(450, 580, YELLOW);
+        drawButton(440, "1.  Start Game", LIME_GREEN);
+        drawButton(370, "Esc.  Exit", MISTY_ROSE);
+    } else if (screen == COLOR_SELECT) {
+        DrawString(420, 620, "Choose your taxi", colors[MISTY_ROSE]);
+        drawTaxiPicture(330, 510, YELLOW);
+        drawTaxiPicture(570, 510, RED);
+        drawButton(410, "Y.  Yellow", YELLOW);
+        drawButton(340, "R.  Red", RED);
+        drawButton(270, "A.  Random", MISTY_ROSE);
+    } else {
+        drawTaxiPicture(450, 580, yellowTaxi ? YELLOW : RED);
+        DrawString(350, 500, "Type your name and press Enter", colors[MISTY_ROSE]);
+        drawButton(420, playerName + "_", MISTY_ROSE);
+    }
+}
+
+// Draws the taxi in the chosen color
 void drawCar() {
-    DrawSquare(carX, carY, CELL_SIZE - 1, colors[YELLOW]);
+    DrawSquare(carX, carY, CELL_SIZE - 1, colors[yellowTaxi ? YELLOW : RED]);
 }
 
 // Draws everything on screen
 void GameDisplay() {
     glClearColor(0.0, 0.0, 0.0, 1.0);
     glClear(GL_COLOR_BUFFER_BIT);
+
+    if (screen != PLAYING) {
+        drawMenuScreens();
+        glutSwapBuffers();
+        return;
+    }
 
     drawBoard();
     if (carrying) {
@@ -267,6 +315,7 @@ void GameDisplay() {
     drawPassengers();
     drawObstaclesAndCars();
     DrawString(830, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
+    DrawString(830, 750, playerName, colors[MISTY_ROSE]);
     drawCar();
 
     glutSwapBuffers();
@@ -274,6 +323,8 @@ void GameDisplay() {
 
 // Arrow keys move the taxi one cell, only onto a road
 void NonPrintableKeys(int key, int x, int y) {
+    if (screen != PLAYING) return;
+
     int col = carX / CELL_SIZE;
     int row = carY / CELL_SIZE;
 
@@ -306,12 +357,37 @@ void NonPrintableKeys(int key, int x, int y) {
     glutPostRedisplay();
 }
 
-// Letter keys; Escape (27) closes the game
+// Letter keys do different things on each screen
 void PrintableKeys(unsigned char key, int x, int y) {
-    if (key == 27) {
+    if (key == 27) {           // Escape closes the game
         exit(0);
     }
-    if (key == ' ') {
+
+    if (screen == MENU) {
+        if (key == '1') screen = COLOR_SELECT;
+    }
+    else if (screen == COLOR_SELECT) {
+        if (key == 'y' || key == 'Y') {
+            yellowTaxi = true;
+            screen = NAME_ENTRY;
+        } else if (key == 'r' || key == 'R') {
+            yellowTaxi = false;
+            screen = NAME_ENTRY;
+        } else if (key == 'a' || key == 'A') {
+            yellowTaxi = rand() % 2 == 0;
+            screen = NAME_ENTRY;
+        }
+    }
+    else if (screen == NAME_ENTRY) {
+        if (key == 13 && playerName != "") {          // Enter
+            screen = PLAYING;
+        } else if (key == 8 && playerName != "") {    // Backspace
+            playerName.erase(playerName.size() - 1);
+        } else if (isalnum(key) && playerName.size() < 12) {
+            playerName += key;
+        }
+    }
+    else if (key == ' ') {
         pickOrDrop();
     }
     glutPostRedisplay();
@@ -320,7 +396,7 @@ void PrintableKeys(unsigned char key, int x, int y) {
 // Runs every 100 ms
 void Timer(int unused) {
     timerTicks++;
-    if (timerTicks % 5 == 0) {   // move cars twice per second
+    if (screen == PLAYING && timerTicks % 5 == 0) {   // move cars twice per second
         moveOtherCars();
     }
     glutTimerFunc(100, Timer, 0);
