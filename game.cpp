@@ -251,7 +251,9 @@ void drawBoard() {
 }
 
 // Which screen is showing right now
-const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3;
+const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3, GAME_OVER = 4;
+const int GAME_TICKS = 1800;   // 3 minutes (1 tick = 100 ms)
+int ticksUsed = 0;
 int screen = MENU;
 bool yellowTaxi = true;
 string playerName = "";
@@ -274,7 +276,11 @@ void drawTaxiPicture(int x, int y, int color) {
 void drawMenuScreens() {
     DrawString(440, 720, "RUSH HOUR", colors[YELLOW]);
 
-    if (screen == MENU) {
+    if (screen == GAME_OVER) {
+        DrawString(430, 550, "GAME OVER", colors[RED]);
+        DrawString(430, 490, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
+        drawButton(380, "M.  Main Menu", LIME_GREEN);
+    } else if (screen == MENU) {
         drawTaxiPicture(450, 580, YELLOW);
         drawButton(440, "1.  Start Game", LIME_GREEN);
         drawButton(370, "Esc.  Exit", MISTY_ROSE);
@@ -316,6 +322,7 @@ void GameDisplay() {
     drawObstaclesAndCars();
     DrawString(830, 800, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
     DrawString(830, 750, playerName, colors[MISTY_ROSE]);
+    DrawString(830, 700, "Time = " + Num2Str((GAME_TICKS - ticksUsed) / 10), colors[MISTY_ROSE]);
     drawCar();
 
     glutSwapBuffers();
@@ -357,6 +364,22 @@ void NonPrintableKeys(int key, int x, int y) {
     glutPostRedisplay();
 }
 
+// Puts everything back to the start for a new game
+void startGame() {
+    carX = 0;
+    carY = 760;
+    score = 0;
+    ticksUsed = 0;
+    carrying = false;
+    destCol = destRow = -1;
+    passengerCount = 0;
+    obstacleCount = 0;
+    otherCount = 0;
+    spawnPassengers();
+    spawnObstaclesAndCars();
+    screen = PLAYING;
+}
+
 // Letter keys do different things on each screen
 void PrintableKeys(unsigned char key, int x, int y) {
     if (key == 27) {           // Escape closes the game
@@ -380,15 +403,19 @@ void PrintableKeys(unsigned char key, int x, int y) {
     }
     else if (screen == NAME_ENTRY) {
         if (key == 13 && playerName != "") {          // Enter
-            screen = PLAYING;
+            startGame();
         } else if (key == 8 && playerName != "") {    // Backspace
             playerName.erase(playerName.size() - 1);
         } else if (isalnum(key) && playerName.size() < 12) {
             playerName += key;
         }
     }
-    else if (key == ' ') {
+    else if (screen == PLAYING && key == ' ') {
         pickOrDrop();
+    }
+    else if (screen == GAME_OVER && (key == 'm' || key == 'M')) {
+        playerName = "";
+        screen = MENU;
     }
     glutPostRedisplay();
 }
@@ -396,6 +423,12 @@ void PrintableKeys(unsigned char key, int x, int y) {
 // Runs every 100 ms
 void Timer(int unused) {
     timerTicks++;
+    if (screen == PLAYING) {
+        ticksUsed++;
+        if (ticksUsed >= GAME_TICKS) {
+            screen = GAME_OVER;
+        }
+    }
     if (screen == PLAYING && timerTicks % 5 == 0) {   // move cars twice per second
         moveOtherCars();
     }
@@ -427,8 +460,6 @@ int main(int argc, char* argv[]) {
 
     InitRandomizer();
     setupBuildings();
-    spawnPassengers();
-    spawnObstaclesAndCars();
 
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
