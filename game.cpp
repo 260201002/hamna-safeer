@@ -244,6 +244,11 @@ void drawBoard() {
         for (int col = 0; col < BOARD_CELLS; col++) {
             if (building[row][col]) {
                 DrawSquare(col * CELL_SIZE, row * CELL_SIZE, CELL_SIZE - 1, colors[BLACK]);
+                // four windows on every building
+                DrawSquare(col * CELL_SIZE + 8,  row * CELL_SIZE + 8,  8, colors[YELLOW]);
+                DrawSquare(col * CELL_SIZE + 24, row * CELL_SIZE + 8,  8, colors[YELLOW]);
+                DrawSquare(col * CELL_SIZE + 8,  row * CELL_SIZE + 24, 8, colors[YELLOW]);
+                DrawSquare(col * CELL_SIZE + 24, row * CELL_SIZE + 24, 8, colors[YELLOW]);
             } else {
                 DrawSquare(col * CELL_SIZE, row * CELL_SIZE, CELL_SIZE - 1, colors[WHITE]);
             }
