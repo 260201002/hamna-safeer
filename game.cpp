@@ -7,6 +7,7 @@
 #include <string>    // for string
 #include <cmath>     // for cos, sin, sqrt, etc.
 #include <cstdlib>   // for rand
+#include <fstream>   // for reading and writing files
 
 using namespace std;
 
@@ -251,12 +252,49 @@ void drawBoard() {
 }
 
 // Which screen is showing right now
-const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3, GAME_OVER = 4;
+const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3, GAME_OVER = 4, LEADERBOARD = 5;
 const int GAME_TICKS = 1800;   // 3 minutes (1 tick = 100 ms)
 int ticksUsed = 0;
 int screen = MENU;
 bool yellowTaxi = true;
 string playerName = "";
+
+// Top 5 names and scores
+string topNames[5];
+int topScores[5];
+int topCount = 0;
+
+// Reads highscores.txt; the list stays empty if the file does not exist
+void loadScores() {
+    ifstream file("highscores.txt");
+    topCount = 0;
+    while (topCount < 5 && file >> topNames[topCount] >> topScores[topCount]) {
+        topCount++;
+    }
+}
+
+// Adds the current score if it makes the top 5 and rewrites the file
+void saveScore() {
+    loadScores();
+    int position = 0;
+    while (position < topCount && topScores[position] >= score) {
+        position++;
+    }
+    if (position == 5) return;        // not good enough
+
+    if (topCount < 5) topCount++;
+    for (int i = topCount - 1; i > position; i--) {
+        topNames[i] = topNames[i - 1];
+        topScores[i] = topScores[i - 1];
+    }
+    topNames[position] = playerName;
+    topScores[position] = score;
+
+    ofstream file("highscores.txt");
+    for (int i = 0; i < topCount; i++) {
+        file << topNames[i] << " " << topScores[i] << endl;
+    }
+}
 
 // A rounded button with text on it
 void drawButton(int y, string label, int color) {
@@ -280,10 +318,20 @@ void drawMenuScreens() {
         DrawString(430, 550, "GAME OVER", colors[RED]);
         DrawString(430, 490, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
         drawButton(380, "M.  Main Menu", LIME_GREEN);
+    } else if (screen == LEADERBOARD) {
+        DrawString(460, 640, "TOP 5", colors[MISTY_ROSE]);
+        if (topCount == 0) {
+            DrawString(430, 560, "No scores yet", colors[MISTY_ROSE]);
+        }
+        for (int i = 0; i < topCount; i++) {
+            DrawString(400, 580 - i * 45, topNames[i] + "    " + Num2Str(topScores[i]), colors[MISTY_ROSE]);
+        }
+        drawButton(280, "M.  Main Menu", LIME_GREEN);
     } else if (screen == MENU) {
         drawTaxiPicture(450, 580, YELLOW);
         drawButton(440, "1.  Start Game", LIME_GREEN);
-        drawButton(370, "Esc.  Exit", MISTY_ROSE);
+        drawButton(370, "2.  Leaderboard", YELLOW);
+        drawButton(300, "Esc.  Exit", MISTY_ROSE);
     } else if (screen == COLOR_SELECT) {
         DrawString(420, 620, "Choose your taxi", colors[MISTY_ROSE]);
         drawTaxiPicture(330, 510, YELLOW);
@@ -388,6 +436,10 @@ void PrintableKeys(unsigned char key, int x, int y) {
 
     if (screen == MENU) {
         if (key == '1') screen = COLOR_SELECT;
+        if (key == '2') {
+            loadScores();
+            screen = LEADERBOARD;
+        }
     }
     else if (screen == COLOR_SELECT) {
         if (key == 'y' || key == 'Y') {
@@ -413,7 +465,7 @@ void PrintableKeys(unsigned char key, int x, int y) {
     else if (screen == PLAYING && key == ' ') {
         pickOrDrop();
     }
-    else if (screen == GAME_OVER && (key == 'm' || key == 'M')) {
+    else if ((screen == GAME_OVER || screen == LEADERBOARD) && (key == 'm' || key == 'M')) {
         playerName = "";
         screen = MENU;
     }
@@ -426,6 +478,7 @@ void Timer(int unused) {
     if (screen == PLAYING) {
         ticksUsed++;
         if (ticksUsed >= GAME_TICKS) {
+            saveScore();
             screen = GAME_OVER;
         }
     }
