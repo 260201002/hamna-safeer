@@ -402,13 +402,14 @@ void NonPrintableKeys(int key, int x, int y) {
     }
 
     bool onBoard = col >= 0 && col < BOARD_CELLS && row >= 0 && row < BOARD_CELLS;
-    // bumping into a tree or a car costs points
+       // lose points on collision, depending on taxi colour
     for (int i = 0; i < obstacleCount; i++) {
-        if (obstacleCol[i] == col && obstacleRow[i] == row) score -= OBSTACLE_PENALTY;
+        if (obstacleCol[i] == col && obstacleRow[i] == row) score -= yellowTaxi ? 4 : 2;
     }
     for (int i = 0; i < otherCount; i++) {
-        if (otherCol[i] == col && otherRow[i] == row) score -= CAR_PENALTY;
+        if (otherCol[i] == col && otherRow[i] == row) score -= yellowTaxi ? 2 : 3;
     }
+    if (onBoard && hasPassengerAt(col, row)) score -= 5;   // hit a person
 
     if (onBoard && isFree(col, row)) {
         carX = col * CELL_SIZE;
