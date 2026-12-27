@@ -1,6 +1,9 @@
 // Name: Hamna Safeer
 // Student ID: 260201002
 // Section: ____
+// Name: safia siyal
+// Student ID: 260201056
+// Section: cs-07-B
 
 #include "util.h"    // drawing helpers (DrawCircle, DrawSquare, etc.)
 #include <iostream>  // for cout / cin
@@ -115,12 +118,22 @@ void drawPassengers() {
 }
 
 const int OBSTACLES = 6;
-const int CARS = 4;
+const int START_CARS = 4;   // cars on the board when the game starts
 int obstacleCol[OBSTACLES], obstacleRow[OBSTACLES];
-int otherCol[CARS], otherRow[CARS], otherDir[CARS];
+// dynamic arrays (pointers), because the number of cars grows during the game
+int *otherCol = nullptr;
+int *otherRow = nullptr;
+int *otherDir = nullptr;
+// directions: 0 = right, 1 = left, 2 = up, 3 = down
+const int DX[4] = {1, -1, 0, 0};
+const int DY[4] = {0, 0, 1, -1};
+int lastMoveTick = 0;       // when the taxi last moved
 int obstacleCount = 0;
 int otherCount = 0;
 int timerTicks = 0;
+bool yellowTaxi = true;    // color of the player's taxi
+int carDelay = 5;          // cars move once every 5 ticks (smaller = faster)
+int dropCount = 0;         // passengers dropped so far
 
 // true if the cell is a road with nothing standing on it
 bool isFree(int col, int row) {
@@ -136,7 +149,39 @@ bool isFree(int col, int row) {
     }
     return true;
 }
+// Makes a bigger array, copies the old values and adds one new value at the end
+void growArray(int *&list, int size, int value) {
+    int *bigger = new int[size + 1];
+    for (int i = 0; i < size; i++) {
+        bigger[i] = list[i];
+    }
+    bigger[size] = value;
+    delete[] list;          // free the old memory
+    list = bigger;
+}
 
+// Adds one car on a random free cell
+void addCar() {
+    int col, row;
+    do {
+        col = rand() % BOARD_CELLS;
+        row = rand() % BOARD_CELLS;
+    } while (!isFree(col, row));
+
+    growArray(otherCol, otherCount, col);
+    growArray(otherRow, otherCount, row);
+    growArray(otherDir, otherCount, rand() % 4);
+    otherCount++;
+}
+
+// Frees the memory used by the cars
+void deleteCars() {
+    delete[] otherCol;
+    delete[] otherRow;
+    delete[] otherDir;
+    otherCol = otherRow = otherDir = nullptr;
+    otherCount = 0;
+}
 // Places obstacles and other cars on random free cells
 void spawnObstaclesAndCars() {
     while (obstacleCount < OBSTACLES) {
@@ -148,26 +193,29 @@ void spawnObstaclesAndCars() {
             obstacleCount++;
         }
     }
-    while (otherCount < CARS) {
-        int col = rand() % BOARD_CELLS;
-        int row = rand() % BOARD_CELLS;
-        if (isFree(col, row)) {
-            otherCol[otherCount] = col;
-            otherRow[otherCount] = row;
-            otherDir[otherCount] = 1;   // 1 = right, -1 = left
-            otherCount++;
-        }
+        while (otherCount < START_CARS) {
+        addCar();
     }
 }
 
-// Each car moves one cell; it turns back if the way is blocked
+// Each car moves one cell; if the way is blocked it picks another direction
 void moveOtherCars() {
-    for (int i = 0; i < CARS; i++) {
-        int nextCol = otherCol[i] + otherDir[i];
-        if (isFree(nextCol, otherRow[i])) {
-            otherCol[i] = nextCol;
-        } else {
-            otherDir[i] = -otherDir[i];
+    for (int i = 0; i < otherCount; i++) {
+        int dir = otherDir[i];
+
+        if (!isFree(otherCol[i] + DX[dir], otherRow[i] + DY[dir])) {
+            // check all four directions, starting from a random one
+            int start = rand() % 4;
+            for (int k = 0; k < 4; k++) {
+                dir = (start + k) % 4;
+                if (isFree(otherCol[i] + DX[dir], otherRow[i] + DY[dir])) break;
+            }
+            otherDir[i] = dir;
+        }
+
+        if (isFree(otherCol[i] + DX[dir], otherRow[i] + DY[dir])) {
+            otherCol[i] += DX[dir];
+            otherRow[i] += DY[dir];
         }
     }
 }
@@ -212,18 +260,38 @@ void pickOrDrop() {
         if (taxiCol == destCol && taxiRow == destRow) {
             carrying = false;
             score += DROP_POINTS;
+            
+            // after every 2 drops, the other cars get faster
+            dropCount++;
+            if (dropCount % 2 == 0 && carDelay > 1) {
+                carDelay--;
+            }
+                        // and one more car joins the road
+            if (dropCount % 2 == 0) {
+                addCar();
+            }
             destCol = destRow = -1;
         }
         return;
     }
     for (int i = 0; i < passengerCount; i++) {
         if (abs(passengerCol[i] - taxiCol) + abs(passengerRow[i] - taxiRow) == 1) {
+                        // remember where the passenger was standing
+            int pickCol = passengerCol[i];
+            int pickRow = passengerRow[i];
             // remove this passenger by moving the last one into its place
             passengerCount--;
             passengerCol[i] = passengerCol[passengerCount];
             passengerRow[i] = passengerRow[passengerCount];
             carrying = true;
-            randomFreeCell(destCol, destRow);
+                        // the destination must not be the pickup cell
+            // (use new variables here, otherwise randomFreeCell never stops)
+            int newCol, newRow;
+            do {
+                randomFreeCell(newCol, newRow);
+            } while (newCol == pickCol && newRow == pickRow);
+            destCol = newCol;
+            destRow = newRow;
 
             // there must always be at least 3 passengers
             if (passengerCount < 3) {
@@ -261,7 +329,6 @@ const int MENU = 0, COLOR_SELECT = 1, NAME_ENTRY = 2, PLAYING = 3, GAME_OVER = 4
 const int GAME_TICKS = 1800;   // 3 minutes (1 tick = 100 ms)
 int ticksUsed = 0;
 int screen = MENU;
-bool yellowTaxi = true;
 string playerName = "";
 
 // Top 5 names and scores
@@ -320,7 +387,11 @@ void drawMenuScreens() {
     DrawString(440, 720, "RUSH HOUR", colors[YELLOW]);
 
     if (screen == GAME_OVER) {
-        DrawString(430, 550, "GAME OVER", colors[RED]);
+               if (score >= 100) {
+            DrawString(430, 550, "YOU WIN!", colors[LIME_GREEN]);
+        } else {
+            DrawString(430, 550, "GAME OVER", colors[RED]);
+        }
         DrawString(430, 490, "Score = " + Num2Str(score), colors[MISTY_ROSE]);
         drawButton(380, "M.  Main Menu", LIME_GREEN);
     } else if (screen == LEADERBOARD) {
@@ -384,6 +455,11 @@ void GameDisplay() {
 // Arrow keys move the taxi one cell, only onto a road
 void NonPrintableKeys(int key, int x, int y) {
     if (screen != PLAYING) return;
+    
+    // yellow taxi is faster: it can move every tick, red every 2 ticks
+    int wait = yellowTaxi ? 1 : 2;
+    if (timerTicks - lastMoveTick < wait) return;
+    lastMoveTick = timerTicks;
 
     int col = carX / CELL_SIZE;
     int row = carY / CELL_SIZE;
@@ -411,9 +487,26 @@ void NonPrintableKeys(int key, int x, int y) {
     }
     if (onBoard && hasPassengerAt(col, row)) score -= 5;   // hit a person
 
-    if (onBoard && isFree(col, row)) {
+       if (onBoard && isFree(col, row)) {
+        int oldCol = carX / CELL_SIZE;
+        int oldRow = carY / CELL_SIZE;
         carX = col * CELL_SIZE;
         carY = row * CELL_SIZE;
+
+        // +1 point for every car the taxi overtakes
+        for (int i = 0; i < otherCount; i++) {
+            int dir = otherDir[i];
+            // the car must be going the same way as the taxi
+            bool sameWay = DX[dir] == col - oldCol && DY[dir] == row - oldRow;
+            // and it was right beside the taxi before this move
+            bool beside;
+            if (col != oldCol) {
+                beside = otherCol[i] == oldCol && abs(otherRow[i] - oldRow) == 1;
+            } else {
+                beside = otherRow[i] == oldRow && abs(otherCol[i] - oldCol) == 1;
+            }
+            if (sameWay && beside) score += 1;
+        }
     }
     glutPostRedisplay();
 }
@@ -424,11 +517,13 @@ void startGame() {
     carY = 760;
     score = 0;
     ticksUsed = 0;
+        carDelay = 5;    // cars start slow again
+    dropCount = 0;
     carrying = false;
     destCol = destRow = -1;
     passengerCount = 0;
     obstacleCount = 0;
-    otherCount = 0;
+        deleteCars();      // remove the cars of the last game
     spawnPassengers();
     spawnObstaclesAndCars();
     screen = PLAYING;
@@ -436,7 +531,7 @@ void startGame() {
 
 // Letter keys do different things on each screen
 void PrintableKeys(unsigned char key, int x, int y) {
-    if (key == 27) {           // Escape closes the game
+    if (key == 27) {          deleteCars();         // Escape closes the game
         exit(0);
     }
 
@@ -488,7 +583,7 @@ void Timer(int unused) {
             screen = GAME_OVER;
         }
     }
-    if (screen == PLAYING && timerTicks % 5 == 0) {   // move cars twice per second
+        if (screen == PLAYING && timerTicks % carDelay == 0) {   // move the other cars
         moveOtherCars();
     }
     glutTimerFunc(100, Timer, 0);
